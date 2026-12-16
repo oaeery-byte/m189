@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>مسجد مضيف بن سعيدان (189)</title>
+<script src="https://cdn.jsdelivr.net/npm/gun@0.2020.1240/gun.js"></script>
+<style>
+    * { box-sizing: border-box; font-family: Tahoma, system-ui, -apple-system, sans-serif; }
+    body { margin: 0; padding: 16px; background: #121212; color: #fff; display: flex; justify-content: center; min-height: 100vh; }
+    .card { width: 100%; max-width: 460px; background: #1e1e1e; padding: 20px; border-radius: 20px; box-shadow: 0 8px 25px rgba(0,0,0,.4); align-self: flex-start; }
+    h2 { margin: 0 0 14px; font-size: 1.3rem; color: #e0e0e0; text-align: center; }
+    h2.mosque { margin-bottom: 4px; font-size: 1.35rem; }
+    .sub { text-align: center; color: #888; font-size: .85rem; margin-bottom: 14px; }
+    .times { display: flex; justify-content: space-between; gap: 4px; margin-top: 14px; font-size: .75rem; color: #999; }
+    .times div { flex: 1; background: #262626; border-radius: 8px; padding: 6px 2px; text-align: center; }
+    .times b { display: block; color: #ddd; margin-bottom: 2px; }
+    .times-note { text-align: center; font-size: .75rem; color: #777; margin-top: 8px; }
+    h3 { margin: 18px 0 8px; font-size: 1rem; color: #ccc; }
+    .tabs { display: flex; gap: 6px; margin-bottom: 16px; }
+    .tab { flex: 1; padding: 10px 4px; border: none; border-radius: 10px; background: #2a2a2a; color: #aaa; font-size: .95rem; cursor: pointer; }
+    .tab.active { background: #2d6a4f; color: #fff; font-weight: bold; }
+    .pane { display: none; }
+    .pane.active { display: block; }
+
+    .status-box { padding: 28px 15px; border-radius: 16px; margin: 6px 0 14px; font-size: 1.5rem; font-weight: bold; text-align: center; background: #2c2c2c; color: #aaa; border: 2px solid #3a3a3a; transition: .3s; }
+    .status-coming { background: #1b4332; color: #74c69d; border-color: #2d6a4f; }
+    .status-absent { background: #590d22; color: #ff758f; border-color: #800f2f; }
+    .time-stamp { font-size: .9rem; font-weight: normal; margin-top: 8px; opacity: .85; min-height: 1.2em; }
+    .note { background: #3a2f12; color: #f2c14e; border-radius: 10px; padding: 10px; font-size: .9rem; margin-bottom: 12px; text-align: center; }
+    .note:empty { display: none; }
+
+    .btn { width: 100%; padding: 20px; margin: 8px 0; border: none; border-radius: 15px; font-size: 1.2rem; font-weight: bold; cursor: pointer; color: #fff; transition: transform .1s; }
+    .btn:active { transform: scale(.97); }
+    .btn-coming { background: #2d6a4f; }
+    .btn-absent { background: #a4133c; }
+    .btn-reset { background: #333; font-size: .9rem; padding: 11px; color: #bbb; }
+
+    table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    th, td { padding: 9px 4px; text-align: center; border-bottom: 1px solid #2f2f2f; }
+    th { color: #999; font-weight: normal; }
+    td.prayer { text-align: right; color: #ddd; font-weight: bold; }
+    .ok { color: #74c69d; }
+    .no { color: #666; }
+    .exc { color: #f2c14e; }
+    .mark { padding: 6px 10px; border: none; border-radius: 8px; background: #2d6a4f; color: #fff; font-size: .85rem; cursor: pointer; }
+    .mark.done { background: #26332d; color: #74c69d; }
+    .mark:disabled { background: #2a2a2a; color: #666; }
+
+    .stats { display: flex; gap: 8px; }
+    .stat { flex: 1; background: #262626; border-radius: 12px; padding: 10px; font-size: .85rem; }
+    .stat b { display: block; margin-bottom: 6px; color: #e0e0e0; }
+    .stat div { margin: 3px 0; color: #aaa; }
+    .stat span { color: #fff; font-weight: bold; }
+
+    .cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+    .cal-head button { width: 40px; height: 40px; border: none; border-radius: 10px; background: #2a2a2a; color: #fff; font-size: 1.1rem; cursor: pointer; }
+    .cal-title { font-weight: bold; }
+    .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+    .dow { font-size: .65rem; color: #888; text-align: center; padding: 4px 0; }
+    .day { position: relative; aspect-ratio: 1; border: 1px solid #2f2f2f; border-radius: 10px; background: #242424; color: #ddd; font-size: .95rem; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; }
+    .day.empty { visibility: hidden; }
+    .day.past { opacity: .4; cursor: default; }
+    .day.today { border-color: #74c69d; }
+    .dots { display: flex; gap: 3px; height: 8px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; }
+    .dot.imam { background: #ff758f; }
+    .dot.muadhin { background: #f2a54e; }
+    .legend { display: flex; gap: 14px; justify-content: center; margin-top: 10px; font-size: .8rem; color: #aaa; }
+    .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-left: 5px; }
+    .hint { font-size: .8rem; color: #888; text-align: center; margin-top: 8px; }
+    .up { background: #262626; border-radius: 10px; padding: 9px 12px; margin: 6px 0; font-size: .9rem; display: flex; justify-content: space-between; gap: 8px; }
+    .up .who { color: #f2c14e; }
+    .empty-msg { color: #777; font-size: .9rem; text-align: center; padding: 8px; }
+
+    .footer { margin-top: 20px; text-align: center; }
+    .role-switch { font-size: .85rem; color: #777; text-decoration: underline; cursor: pointer; }
+    .conn { margin-top: 8px; font-size: .8rem; color: #777; }
+    .hidden { display: none !important; }
+    #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #2d6a4f; color: #fff; padding: 10px 18px; border-radius: 12px; font-size: .9rem; opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 10; }
+    #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="card">
+    <h2 class="mosque">🕌 مسجد مضيف بن سعيدان (189)</h2>
+    <div class="sub">إدارة الإمام والمؤذن</div>
+
+    <div class="tabs">
+        <button class="tab active" data-tab="status">الحالة</button>
+        <button class="tab" data-tab="cal">الروزنامة</button>
+    </div>
+
+    <!-- ===== الحالة ===== -->
+    <div class="pane active" id="pane-status">
+        <div class="note" id="absNote"></div>
+        <div id="statusDisplay" class="status-box">
+            <div id="statusText">بانتظار تحديث الإمام...</div>
+            <div id="timeDisplay" class="time-stamp"></div>
+        </div>
+        <div id="imamControls" class="hidden">
+            <button class="btn btn-coming" onclick="updateStatus('coming')">🟢 أنا بالطريق (انتظروني)</button>
+            <button class="btn btn-absent" onclick="updateStatus('absent')">🔴 معتذر / ما راح أجي</button>
+            <button class="btn btn-reset" onclick="updateStatus('waiting')">تصفير الحالة</button>
+        </div>
+        <div class="times" id="times"></div>
+        <div class="times-note">تُصفَّر الحالة تلقائياً بعد ٣٠ دقيقة من كل أذان (توقيت المجمعة)</div>
+    </div>
+
+    <!-- ===== الروزنامة ===== -->
+    <div class="pane" id="pane-cal">
+        <div class="cal-head">
+            <button onclick="moveMonth(1)" aria-label="الشهر التالي">›</button>
+            <div class="cal-title" id="calTitle"></div>
+            <button onclick="moveMonth(-1)" aria-label="الشهر السابق">‹</button>
+        </div>
+        <div class="grid" id="calGrid"></div>
+        <div class="legend">
+            <span><i style="background:#ff758f"></i>غياب الإمام</span>
+            <span><i style="background:#f2a54e"></i>غياب المؤذن</span>
+        </div>
+        <div class="hint" id="calHint"></div>
+
+        <h3>الغيابات القادمة</h3>
+        <div id="upcoming"></div>
+    </div>
+
+    <div class="footer">
+        <div class="role-switch" onclick="toggleRole()" id="roleText"></div>
+        <div class="conn" id="connInfo"></div>
+    </div>
+</div>
+
+<div id="toast"></div>
+<script>
+(function () {
+    window.addEventListener('error', function (ev) {
+        var c = document.getElementById('connInfo');
+        if (c) c.textContent = '⚠️ خطأ في الصفحة: ' + ev.message;
+    });
+    // الدوال التي تستدعيها الأزرار مباشرة
+    window.updateStatus = function (s) { return updateStatus(s); };
+    window.toggleRole = function () { return toggleRole(); };
+    window.moveMonth = function (n) { return moveMonth(n); };
+
+    // معرف خاص بالمسجد (غيّره لكلمة إنجليزية فريدة)
+    const MOSQUE_ROOM_ID = "majmaah_mosque_status_9941";
+    const STALE_MS = 2 * 60 * 60 * 1000;
+
+    // الأفضل تشغيل خادم Gun خاص بكم ووضع رابطه هنا
+    // ضع هنا رابط خادمك الخاص بعد نشره، مثال: 'https://اسمك.onrender.com/gun'
+    const MY_RELAY = '';
+
+    const PEERS = [].concat(MY_RELAY ? [MY_RELAY] : [], [
+        'https://gun-us.herokuapp.com/gun',
+        'https://relay.peer.ooo/gun',
+        'https://gun-manhattan.herokuapp.com/gun'
+    ]);
+
+    const PRAYERS = [
+        { id: 'fajr', name: 'الفجر' },
+        { id: 'dhuhr', name: 'الظهر' },
+        { id: 'asr', name: 'العصر' },
+        { id: 'maghrib', name: 'المغرب' },
+        { id: 'isha', name: 'العشاء' }
+    ];
+    const ROLE_NAME = { imam: 'الإمام', muadhin: 'المؤذن' };
+    const DOW = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+
+    // ---------- الاتصال ----------
+    let gun = null, root = null, statusRef = null, absRef = null;
+    try {
+        gun = Gun({ peers: PEERS });
+        root = gun.get(MOSQUE_ROOM_ID);
+        statusRef = root.get('status');
+        absRef = root.get('abs');
+    } catch (e) {
+        document.getElementById('connInfo').textContent = '⚠️ تعذّر تحميل مكتبة المزامنة — الصفحة تعمل على هذا الجهاز فقط';
+    }
+
+    // ---------- الدور ----------
+    function loadRole() { try { return localStorage.getItem('user_role') === 'imam'; } catch (e) { return false; } }
+    function saveRole(v) { try { localStorage.setItem('user_role', v ? 'imam' : 'muadhin'); } catch (e) {} }
+    let isImam = loadRole();
+    const myRole = () => isImam ? 'imam' : 'muadhin';
+
+    function toggleRole() { isImam = !isImam; saveRole(isImam); renderAll(); }
+
+    // ---------- أدوات التاريخ ----------
+    const pad = n => String(n).padStart(2, '0');
+    const keyOf = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+    const todayKey = () => keyOf(new Date());
+    const fmtTime = ts => new Date(ts).toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' });
+    const keyFrom = (y, m, d) => y + '-' + pad(m + 1) + '-' + pad(d);
+
+    // ---------- البيانات المحلية ----------
+    const D = { abs: {} }; // abs[date][role] = true
+
+    function cleanNode(d, type) {
+        const o = {};
+        if (!d) return o;
+        for (const k in d) if (k !== '_' && typeof d[k] === type && d[k]) o[k] = d[k];
+        return o;
+    }
+    // نسخة محلية احتياطية على نفس الجهاز
+    function saveCache() { try { localStorage.setItem('mosque_cache', JSON.stringify(D)); } catch (e) {} }
+    try {
+        const c = JSON.parse(localStorage.getItem('mosque_cache') || 'null');
+        if (c && c.abs) D.abs = c.abs;
+    } catch (e) {}
+
+    let toastTimer = null;
+    function toast(msg) {
+        const t = document.getElementById('toast');
+        t.textContent = msg; t.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+    }
+
+    try { if (absRef) absRef.map().on((d, key) => { D.abs[key] = cleanNode(d, 'boolean'); saveCache(); renderAll(); }); } catch (e) {}
+
+    // ---------- التبويبات ----------
+    document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t === b));
+        document.querySelectorAll('.pane').forEach(p => p.classList.toggle('active', p.id === 'pane-' + b.dataset.tab));
+        unlockAudio();
+    }));
+
+    // ---------- الصوت ----------
+    let audioCtx = null;
+    function unlockAudio() {
+        try {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        } catch (e) {}
+    }
+    document.addEventListener('pointerdown', unlockAudio);
+    function playBeep() {
+        try {
+            if (!audioCtx || audioCtx.state !== 'running') return;
+            const o = audioCtx.createOscillator();
+            o.type = 'sine';
+            o.frequency.setValueAtTime(600, audioCtx.currentTime);
+            o.connect(audioCtx.destination);
+            o.start(); o.stop(audioCtx.currentTime + 0.15);
+        } catch (e) {}
+    }
+
+    // ================= أوقات الأذان (المجمعة - أم القرى) =================
+    const LAT = 25.9039, LNG = 45.3453, TZ = 3;   // المجمعة، توقيت السعودية UTC+3
+    const RESET_AFTER_MIN = 30;
+    const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
+    const fixN = (a, b) => a - b * Math.floor(a / b);
+
+    function julian(y, m, d) {
+        if (m <= 2) { y -= 1; m += 12; }
+        const A = Math.floor(y / 100), B = 2 - A + Math.floor(A / 4);
+        return Math.floor(365.25 * (y + 4716)) + Math.floor(30.6001 * (m + 1)) + d + B - 1524.5;
+    }
+    function sunPos(jd) {
+        const D = jd - 2451545.0;
+        const g = fixN(357.529 + 0.98560028 * D, 360);
+        const q = fixN(280.459 + 0.98564736 * D, 360);
+        const L = fixN(q + 1.915 * Math.sin(rad(g)) + 0.020 * Math.sin(rad(2 * g)), 360);
+        const e = 23.439 - 0.00000036 * D;
+        const RA = fixN(deg(Math.atan2(Math.cos(rad(e)) * Math.sin(rad(L)), Math.cos(rad(L)))) / 15, 24);
+        return { decl: deg(Math.asin(Math.sin(rad(e)) * Math.sin(rad(L)))), eqt: fixN(q / 15 - RA + 12, 24) - 12 };
+    }
+    function isRamadan(y, m, d) {
+        try {
+            const parts = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', { month: 'numeric', timeZone: 'Asia/Riyadh' })
+                .formatToParts(new Date(Date.UTC(y, m - 1, d, 9)));
+            return Number(parts.find(p => p.type === 'month').value) === 9;
+        } catch (e) { return false; }
+    }
+    // يعيد أوقات الأذان بالمللي ثانية لتاريخ معيّن
+    function prayerTimes(y, m, d) {
+        const jd = julian(y, m, d) - LNG / 360;
+        const sp = sunPos(jd + 0.5);
+        const noon = 12 + TZ - LNG / 15 - sp.eqt;
+        const angT = a => (1 / 15) * deg(Math.acos((-Math.sin(rad(a)) - Math.sin(rad(sp.decl)) * Math.sin(rad(LAT))) /
+                                               (Math.cos(rad(sp.decl)) * Math.cos(rad(LAT)))));
+        const asrAngle = -deg(Math.atan(1 / (1 + Math.tan(rad(Math.abs(LAT - sp.decl))))));
+        const maghrib = noon + angT(0.833);
+        const h = {
+            fajr: noon - angT(18.5),
+            dhuhr: noon,
+            asr: noon + angT(asrAngle),
+            maghrib: maghrib,
+            isha: maghrib + (isRamadan(y, m, d) ? 120 : 90) / 60
+        };
+        const out = {};
+        for (const k in h) {
+            const ms = Date.UTC(y, m - 1, d) + (h[k] - TZ) * 3600000;
+            out[k] = Math.ceil(ms / 60000) * 60000; // تقريب للدقيقة التالية
+        }
+        return out;
+    }
+    function timesFor(offsetDays) {
+        const n = new Date();
+        const dt = new Date(n.getFullYear(), n.getMonth(), n.getDate() + offsetDays);
+        return prayerTimes(dt.getFullYear(), dt.getMonth() + 1, dt.getDate());
+    }
+    // آخر لحظة تصفير مضت = (أذان + 30 دقيقة) الأحدث قبل الآن
+    function lastResetMs() {
+        const now = Date.now();
+        let best = 0;
+        [-1, 0].forEach(o => {
+            const t = timesFor(o);
+            PRAYERS.forEach(p => {
+                const r = t[p.id] + RESET_AFTER_MIN * 60000;
+                if (r <= now && r > best) best = r;
+            });
+        });
+        return best;
+    }
+    function renderTimes() {
+        const t = timesFor(0), wrap = document.getElementById('times');
+        wrap.textContent = '';
+        PRAYERS.forEach(p => {
+            const c = document.createElement('div');
+            const b = document.createElement('b'); b.textContent = p.name;
+            const v = document.createElement('span');
+            v.textContent = new Date(t[p.id]).toLocaleTimeString('ar-SA', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Riyadh' });
+            c.appendChild(b); c.appendChild(v); wrap.appendChild(c);
+        });
+    }
+
+    // ================= الحالة =================
+    const box = document.getElementById('statusDisplay');
+    const textEl = document.getElementById('statusText');
+    const timeEl = document.getElementById('timeDisplay');
+    let current = null, lastShownTs = 0, firstLoad = true;
+
+    function updateStatus(state) {
+        const ts = Date.now();
+        current = { state: state, timestamp: ts };      // تحديث محلي فوري
+        lastShownTs = Math.max(lastShownTs, ts);
+        renderStatus();
+        toast(state === 'coming' ? 'تم: الإمام بالطريق' : state === 'absent' ? 'تم: الإمام معتذر' : 'تم تصفير الحالة');
+        try { if (statusRef) statusRef.put({ state: state, timestamp: ts }); } catch (e) {}   // مزامنة
+    }
+
+    function renderStatus() {
+        const d = current;
+        const valid = d && (d.state === 'coming' || d.state === 'absent') && d.timestamp && d.timestamp > lastResetMs();
+        if (!valid) {
+            box.className = 'status-box';
+            textEl.textContent = 'بانتظار تحديث الإمام...';
+            timeEl.textContent = '';
+        } else if (d.state === 'coming') {
+            box.className = 'status-box status-coming';
+            textEl.textContent = '🟢 الإمام بالطريق';
+            timeEl.textContent = 'تم التحديث الساعة: ' + fmtTime(d.timestamp);
+        } else {
+            box.className = 'status-box status-absent';
+            textEl.textContent = '🔴 الإمام لن يحضر (أقِم الصلاة)';
+            timeEl.textContent = 'تم التحديث الساعة: ' + fmtTime(d.timestamp);
+        }
+        renderTimes();
+        // تنبيه الغياب المجدول لليوم
+        const a = D.abs[todayKey()] || {};
+        const who = ['imam', 'muadhin'].filter(r => a[r]).map(r => ROLE_NAME[r]);
+        document.getElementById('absNote').textContent = who.length ? '📅 غياب مجدول اليوم: ' + who.join(' و ') : '';
+    }
+
+    if (statusRef) try {
+        statusRef.on(data => {
+            if (!data || !data.state) return;
+            const ts = Number(data.timestamp) || 0;
+            if (ts === lastShownTs) return;
+            const isNew = ts > lastShownTs;
+            lastShownTs = Math.max(lastShownTs, ts);
+            current = { state: String(data.state), timestamp: ts };
+            renderStatus();
+            const fresh = Date.now() - ts < 60000;
+            if (!firstLoad && isNew && fresh && (data.state === 'coming' || data.state === 'absent')) playBeep();
+            firstLoad = false;
+        });
+        setTimeout(() => { firstLoad = false; }, 3000);
+    } catch (e) {}
+
+    // ================= الروزنامة =================
+    let viewY = new Date().getFullYear(), viewM = new Date().getMonth();
+
+    function moveMonth(delta) {
+        viewM += delta;
+        if (viewM < 0) { viewM = 11; viewY--; }
+        if (viewM > 11) { viewM = 0; viewY++; }
+        renderCalendar();
+    }
+
+    function toggleAbsence(dk) {
+        const role = myRole();
+        const on = !((D.abs[dk] || {})[role]);
+        // أولاً: تحديث محلي فوري (يعمل حتى لو تعذّرت المزامنة)
+        (D.abs[dk] = D.abs[dk] || {})[role] = on;
+        if (!on) delete D.abs[dk][role];
+        saveCache();
+        renderAll();
+        toast(on ? 'تم تسجيل غيابك (' + dk + ')' : 'تم إلغاء الغياب (' + dk + ')');
+        // ثانياً: مزامنة مع بقية الأجهزة
+        try { if (absRef) absRef.get(dk).put({ [role]: on }); } catch (e) {}
+    }
+
+    function renderCalendar() {
+        document.getElementById('calTitle').textContent =
+            new Date(viewY, viewM, 1).toLocaleDateString('ar-SA-u-ca-gregory', { month: 'long', year: 'numeric' });
+
+        const grid = document.getElementById('calGrid');
+        grid.textContent = '';
+        DOW.forEach(n => {
+            const h = document.createElement('div');
+            h.className = 'dow'; h.textContent = n;
+            grid.appendChild(h);
+        });
+
+        const first = new Date(viewY, viewM, 1).getDay();
+        const days = new Date(viewY, viewM + 1, 0).getDate();
+        const tk = todayKey();
+
+        for (let i = 0; i < first; i++) {
+            const e = document.createElement('div'); e.className = 'day empty'; grid.appendChild(e);
+        }
+        for (let d = 1; d <= days; d++) {
+            const dk = keyFrom(viewY, viewM, d);
+            const b = document.createElement('button');
+            b.className = 'day' + (dk < tk ? ' past' : '') + (dk === tk ? ' today' : '');
+            const num = document.createElement('span'); num.textContent = d;
+            const dots = document.createElement('div'); dots.className = 'dots';
+            const a = D.abs[dk] || {};
+            ['imam', 'muadhin'].forEach(r => {
+                if (a[r]) { const dot = document.createElement('i'); dot.className = 'dot ' + r; dots.appendChild(dot); }
+            });
+            b.appendChild(num); b.appendChild(dots);
+            if (dk >= tk) b.onclick = () => toggleAbsence(dk);
+            grid.appendChild(b);
+        }
+
+        document.getElementById('calHint').textContent =
+            'اضغط على يوم لتسجيل (أو إلغاء) غيابك كـ' + ROLE_NAME[myRole()] + '.';
+
+        // قائمة الغيابات القادمة
+        const up = document.getElementById('upcoming');
+        up.textContent = '';
+        const keys = Object.keys(D.abs).filter(k => k >= tk && ['imam', 'muadhin'].some(r => D.abs[k][r])).sort().slice(0, 15);
+        if (!keys.length) {
+            const e = document.createElement('div'); e.className = 'empty-msg'; e.textContent = 'لا توجد غيابات مسجلة قادمة';
+            up.appendChild(e);
+        }
+        keys.forEach(k => {
+            const [yy, mm, dd] = k.split('-').map(Number);
+            const dt = new Date(yy, mm - 1, dd);
+            const row = document.createElement('div'); row.className = 'up';
+            const l = document.createElement('span');
+            l.textContent = DOW[dt.getDay()] + ' ' + dd + '/' + mm + '/' + yy;
+            const r = document.createElement('span'); r.className = 'who';
+            r.textContent = ['imam', 'muadhin'].filter(x => D.abs[k][x]).map(x => ROLE_NAME[x]).join(' + ');
+            row.appendChild(l); row.appendChild(r); up.appendChild(row);
+        });
+    }
+
+    // ================= عام =================
+    function renderRole() {
+        document.getElementById('imamControls').classList.toggle('hidden', !isImam);
+        document.getElementById('roleText').textContent = 'تبديل الوضع (أنت الآن: ' + ROLE_NAME[myRole()] + ')';
+    }
+    function renderAll() {
+        renderRole(); renderStatus(); renderCalendar();
+    }
+
+    setInterval(renderAll, 30000); // تحديث دوري (انتهاء الحالة القديمة + تغيير اليوم)
+    renderAll();
+})();
+</script>
+</body>
+</html>
