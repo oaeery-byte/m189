@@ -9,9 +9,9 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="مسجد 189">
+<meta name="apple-mobile-web-app-title" content="تنسيق المسجد">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>مسجد مضيف بن سعيدان (189)</title>
+<title>تنسيق المسجد</title>
 <style>
     * { box-sizing: border-box; font-family: Tahoma, system-ui, -apple-system, sans-serif; }
     body { margin: 0; padding: 16px; background: #121212; color: #fff; display: flex; justify-content: center; min-height: 100vh; }
@@ -86,6 +86,7 @@
     .row3 button.on { background: #2d6a4f; color: #fff; font-weight: bold; }
     .btn-small { width: 100%; padding: 11px; margin-top: 10px; border: none; border-radius: 10px; background: #2d6a4f; color: #fff; font-size: .95rem; font-weight: bold; cursor: pointer; }
     .btn-small.gray { background: #333; color: #bbb; font-weight: normal; }
+    a.support { display: block; text-align: center; text-decoration: none; box-sizing: border-box; color: #bbb; }
     .admin-link { margin-top: 10px; font-size: .75rem; color: #555; cursor: pointer; }
     #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #2d6a4f; color: #fff; padding: 10px 18px; border-radius: 12px; font-size: .9rem; opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 10; max-width: 90%; text-align: center; }
     #toast.show { opacity: 1; }
@@ -94,6 +95,7 @@
 <body>
 <div class="card">
     <select class="msel" id="mosqueSel" aria-label="اختر المسجد"></select>
+    <div class="sub app-name">تنسيق المسجد</div>
     <h2 id="mosqueTitle">🕌 مسجد مضيف بن سعيدان (189)</h2>
     <div class="sub">إدارة الإمام والمؤذن</div>
 
@@ -102,6 +104,8 @@
         <div class="countdown" id="countdown">--:--:--</div>
     </div>
 
+    <div class="note hidden" id="loginNote">🔒 التطبيق خاص بالإمام والمؤذن. اختر دورك تحت واكتب رمزك.</div>
+    <div id="mainArea">
     <div class="tabs">
         <button class="tab active" data-tab="status">الحالة</button>
         <button class="tab" data-tab="cal">الروزنامة</button>
@@ -116,7 +120,7 @@
         </div>
         <div id="imamControls" class="hidden">
             <button class="btn btn-coming" onclick="updateStatus('coming')">🟢 أنا بالطريق (انتظروني)</button>
-            <button class="btn btn-absent" onclick="updateStatus('absent')">🔴 معتذر / ما راح أجي</button>
+            <button class="btn btn-absent" onclick="updateStatus('absent')">🔁 أحتاج نائب (ينوب عني المؤذن)</button>
             <button class="btn btn-reset" onclick="updateStatus('waiting')">تصفير الحالة</button>
         </div>
         <div class="times" id="times"></div>
@@ -128,6 +132,10 @@
             <input id="setName" maxlength="60">
             <label for="setCity">المدينة (عشان المواقيت)</label>
             <select id="setCity"></select>
+            <label for="setImamCode">رمزك الجديد (اتركه فاضي إذا ما تبي تغيّره)</label>
+            <input id="setImamCode" inputmode="numeric" autocomplete="off">
+            <label for="setMuadhinCode">رمز المؤذن الجديد (اتركه فاضي إذا ما تبي تغيّره)</label>
+            <input id="setMuadhinCode" inputmode="numeric" autocomplete="off">
             <button class="btn-small" onclick="saveMosqueSettings()">حفظ</button>
         </div>
     </div>
@@ -141,26 +149,28 @@
         </div>
         <div class="grid" id="calGrid"></div>
         <div class="legend">
-            <span><i style="background:#ff758f"></i>غياب الإمام</span>
-            <span><i style="background:#f2a54e"></i>غياب المؤذن</span>
+            <span><i style="background:#ff758f"></i>الإمام يحتاج نائب</span>
+            <span><i style="background:#f2a54e"></i>المؤذن يحتاج نائب</span>
         </div>
         <div class="hint" id="calHint"></div>
 
-        <h3>الغيابات القادمة</h3>
+        <h3>أيام النيابة القادمة</h3>
         <div id="upcoming"></div>
+    </div>
+
     </div>
 
     <div class="footer">
         <button class="btn btn-reset" id="syncBtn" onclick="syncNow()">🔄 تحديث البيانات الآن</button>
         <button class="btn btn-reset" id="notifyBtn" onclick="enableNotify()">🔔 تفعيل التنبيهات</button>
         <button class="btn btn-reset" id="preAdhanBtn" onclick="togglePreAdhan()">⏰ ذكّرني قبل الأذان بـ ١٠ دقائق</button>
+        <a class="btn btn-reset support" href="https://wa.me/966565049490" target="_blank" rel="noopener">💬 الدعم الفني وإضافة مسجد (واتساب)</a>
         <button class="btn btn-reset hidden" id="installBtn">📲 تثبيت التطبيق على الجوال</button>
         <div class="conn hidden" id="iosHint">لتثبيت التطبيق: اضغط زر المشاركة ثم «إضافة إلى الشاشة الرئيسية»</div>
         <div class="role-switch" onclick="toggleRole()" id="roleText"></div>
         <div class="panel hidden" id="rolePanel">
             <h4>مين أنت في هالمسجد؟</h4>
             <div class="row3">
-                <button data-r="viewer" onclick="pickRole('viewer')">من الجماعة</button>
                 <button data-r="imam" onclick="pickRole('imam')">الإمام</button>
                 <button data-r="muadhin" onclick="pickRole('muadhin')">المؤذن</button>
             </div>
@@ -169,7 +179,8 @@
                 <input id="roleCode" type="password" inputmode="numeric" autocomplete="off">
                 <button class="btn-small" onclick="confirmRole()">دخول</button>
             </div>
-            <button class="btn-small gray" onclick="toggleRole()">إغلاق</button>
+            <button class="btn-small gray" id="signOutBtn" onclick="pickRole('viewer')">تسجيل خروج</button>
+            <button class="btn-small gray" id="closeRoleBtn" onclick="toggleRole()">إغلاق</button>
         </div>
         <div class="conn" id="syncInfo">⏳ جاري الاتصال بالخادم...</div>
         <div class="conn" id="connInfo"></div>
@@ -232,7 +243,7 @@
         { id: 'fajr', name: 'الفجر' }, { id: 'dhuhr', name: 'الظهر' }, { id: 'asr', name: 'العصر' },
         { id: 'maghrib', name: 'المغرب' }, { id: 'isha', name: 'العشاء' }
     ];
-    var ROLE_NAME = { imam: 'الإمام', muadhin: 'المؤذن', viewer: 'من الجماعة' };
+    var ROLE_NAME = { imam: 'الإمام', muadhin: 'المؤذن', viewer: 'ما سجّلت دخول' };
     var DOW = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
     // ===== عرض الأخطاء بدل التوقف الصامت =====
@@ -289,6 +300,12 @@
     } catch (e) { ROLE = 'viewer'; }
     var isImam = ROLE === 'imam';
     function myRole() { return ROLE; }
+    function signOut() {
+        // نمسح بيانات المسجد من الجوال عشان ما يشوفها أحد بعدك
+        S = { state: 'waiting', ts: 0 }; ABS = {}; pendingStatus = null;
+        save();
+        setRole('viewer', '');
+    }
     function setRole(r, code) {
         ROLE = r; CODE = code || ''; isImam = r === 'imam';
         try { localStorage.setItem(mk('mq_role'), r); localStorage.setItem(mk('mq_code'), CODE); } catch (e) {}
@@ -298,7 +315,7 @@
     var pickedRole = null;
     function toggleRole() {
         var p = document.getElementById('rolePanel');
-        p.classList.toggle('hidden');
+        if (ROLE !== 'viewer') p.classList.toggle('hidden');
         pickedRole = null;
         document.getElementById('codeBox').classList.add('hidden');
         renderRolePanel();
@@ -310,7 +327,7 @@
     }
     function pickRole(r) {
         pickedRole = r; renderRolePanel();
-        if (r === 'viewer') { setRole('viewer', ''); toast('صرت من الجماعة'); toggleRole(); return; }
+        if (r === 'viewer') { signOut(); toast('سجّلت خروج'); return; }
         document.getElementById('codeLabel').textContent = 'رمز ' + ROLE_NAME[r] + ' السري';
         document.getElementById('roleCode').value = '';
         document.getElementById('codeBox').classList.remove('hidden');
@@ -342,12 +359,12 @@
         lsSet(mk('mq_pending'), pendingStatus); lsSet(mk('mq_lastok'), lastOk);
     }
     (function prune() {
-        var cut = keyOf(new Date(Date.now() - 14 * 86400000));
+        var cut = todayKey();   // ما نحتفظ بأي يوم مضى
         Object.keys(ABS).forEach(function (k) { if (k < cut) delete ABS[k]; });
     })();
     function absOn(dk, role) { var e = (ABS[dk] || {})[role]; return !!(e && e.on); }
 
-    // دمج الغيابات: الأعلى نسخةً يفوز، وعند التساوي "غائب" يفوز (نفس قاعدة الخادم)
+    // دمج أيام النيابة: الأعلى نسخةً يفوز (نفس قاعدة الخادم)
     function mergeAbs(remote) {
         Object.keys(remote || {}).forEach(function (dk) {
             ['imam', 'muadhin'].forEach(function (role) {
@@ -567,11 +584,11 @@
                 timeEl.textContent = '';
             } else if (absOn(todayKey(), 'imam')) {
                 box.className = 'status-box status-clear';
-                textEl.textContent = '📅 الإمام عنده غياب مسجّل اليوم';
+                textEl.textContent = '📅 الإمام طالب نائب اليوم';
                 timeEl.textContent = 'ما وصل تحديث جديد من الإمام';
             } else {
                 box.className = 'status-box status-clear';
-                textEl.textContent = '✅ ما فيه اعتذار من الإمام';
+                textEl.textContent = '✅ الإمام ما طلب نائب';
                 timeEl.textContent = 'حاضر بإذن الله، وإذا تغيّر شي بيظهر هنا';
             }
         } else if (S.state === 'coming') {
@@ -580,11 +597,11 @@
             timeEl.textContent = 'آخر تحديث الساعة: ' + fmtTime(S.ts);
         } else {
             box.className = 'status-box status-absent';
-            textEl.textContent = '🔴 الإمام ما راح يجي (أقِم الصلاة)';
+            textEl.textContent = '🔁 ينوب المؤذن عن الإمام (أقِم الصلاة)';
             timeEl.textContent = 'آخر تحديث الساعة: ' + fmtTime(S.ts);
         }
         var who = ['imam', 'muadhin'].filter(function (r) { return absOn(todayKey(), r); }).map(function (r) { return ROLE_NAME[r]; });
-        document.getElementById('absNote').textContent = who.length ? '📅 غياب مجدول اليوم: ' + who.join(' و ') : '';
+        document.getElementById('absNote').textContent = who.length ? '📅 يحتاج نائب اليوم: ' + who.join(' و ') : '';
         renderTimes();
     }
 
@@ -593,7 +610,7 @@
         lastNotifiedTs = S.ts;
         pendingStatus = { state: state, at: Date.now() };
         save(); renderStatus();
-        toast(state === 'coming' ? 'تم: الإمام بالطريق' : state === 'absent' ? 'تم: الإمام معتذر' : 'تم تصفير الحالة');
+        toast(state === 'coming' ? 'تم: الإمام بالطريق' : state === 'absent' ? 'تم: المؤذن ينوب عنك' : 'تم تصفير الحالة');
         sync(false);
     }
 
@@ -606,8 +623,8 @@
             var real = st.state === 'coming' || st.state === 'absent';
             if (!firstSync && !sentByMe && isNew && real && st.ts > lastResetMs()) {
                 playBeep();
-                showNotify(st.state === 'coming' ? '🟢 الإمام بالطريق' : '🔴 الإمام ما راح يجي',
-                           st.state === 'coming' ? 'الإمام في الطريق، انتظروه' : 'الإمام معتذر اليوم، أقِم الصلاة');
+                showNotify(st.state === 'coming' ? '🟢 الإمام بالطريق' : '🔁 الإمام يحتاج نائب',
+                           st.state === 'coming' ? 'الإمام في الطريق، انتظروه' : 'ينوب المؤذن عن الإمام، أقِم الصلاة');
             }
         }
         lastNotifiedTs = Math.max(lastNotifiedTs, st.ts, S.ts);
@@ -646,9 +663,9 @@
                 offset = res.now - Math.round((t0 + t1) / 2);
                 if (pendingStatus === sent) pendingStatus = null;
                 if (res.mosque) setInfo(res.mosque);
-                if (res.auth === false) { setRole('viewer', ''); toast('رمزك ما عاد يشتغل، اختر دورك من جديد'); }
-                mergeAbs(res.abs);
-                applyRemoteStatus(res.status, !!sent);
+                if (res.auth === false) { signOut(); toast('رمزك تغيّر، سجّل دخولك من جديد'); }
+                if (res.abs) mergeAbs(res.abs);
+                if (res.status) applyRemoteStatus(res.status, !!sent);
                 firstSync = false;
                 lastOk = Date.now(); failCount = 0;
                 save(); renderAll();
@@ -677,13 +694,13 @@
 
     function toggleAbsence(dk) {
         var role = myRole();
-        if (role === 'viewer') { toast('سجّل دخولك كإمام أو مؤذن عشان تسجّل غياب'); return; }
+        if (role === 'viewer') { toast('سجّل دخولك أول'); return; }
         var cur = (ABS[dk] || {})[role];
         var on = !(cur && cur.on);
         var v = (cur ? cur.v : 0) + 1;
         (ABS[dk] = ABS[dk] || {})[role] = { v: v, on: on };
         save(); renderAll();
-        toast(on ? 'تم تسجيل غيابك (' + dk + ')' : 'تم إلغاء الغياب (' + dk + ')');
+        toast(on ? 'تم: تحتاج نائب يوم ' + dk : 'تم الإلغاء ليوم ' + dk);
         sync(false);
     }
 
@@ -721,15 +738,14 @@
                 grid.appendChild(b);
             })(keyFrom(viewY, viewM, d), d);
         }
-        document.getElementById('calHint').textContent = role === 'viewer'
-            ? 'هنا تشوف غيابات الإمام والمؤذن. إذا أنت الإمام أو المؤذن، اختر دورك تحت عشان تسجّل غيابك.'
-            : 'اضغط على أي يوم عشان تسجّل غيابك أو تلغيه كـ' + ROLE_NAME[role] + '.';
+        document.getElementById('calHint').textContent =
+            'اضغط على أي يوم تحتاج فيه نائب، واضغط مرة ثانية للإلغاء.';
 
         var up = document.getElementById('upcoming');
         up.textContent = '';
         var keys = Object.keys(ABS).filter(function (k) { return k >= tk && (absOn(k, 'imam') || absOn(k, 'muadhin')); }).sort().slice(0, 15);
         if (!keys.length) {
-            var em = document.createElement('div'); em.className = 'empty-msg'; em.textContent = 'ما فيه غيابات قادمة، الكل حاضر بإذن الله';
+            var em = document.createElement('div'); em.className = 'empty-msg'; em.textContent = 'ما فيه أيام نيابة قادمة';
             up.appendChild(em);
         }
         keys.forEach(function (k) {
@@ -746,7 +762,14 @@
     function renderRole() {
         document.getElementById('imamControls').classList.toggle('hidden', !isImam);
         document.getElementById('imamPanel').classList.toggle('hidden', !isImam || !CODE);
-        document.getElementById('roleText').textContent = 'غيّر دورك (أنت الحين: ' + ROLE_NAME[myRole()] + ')';
+        var out = ROLE === 'viewer';
+        document.getElementById('mainArea').classList.toggle('hidden', out);
+        document.getElementById('loginNote').classList.toggle('hidden', !out);
+        document.getElementById('roleText').classList.toggle('hidden', out);
+        document.getElementById('signOutBtn').classList.toggle('hidden', out);
+        document.getElementById('closeRoleBtn').classList.toggle('hidden', out);
+        if (out) document.getElementById('rolePanel').classList.remove('hidden');
+        document.getElementById('roleText').textContent = 'غيّر دورك أو سجّل خروج (أنت الحين: ' + ROLE_NAME[myRole()] + ')';
     }
 
     // ===== المساجد =====
@@ -777,7 +800,7 @@
     }
     function renderMosque() {
         document.getElementById('mosqueTitle').textContent = '🕌 ' + INFO.name;
-        document.title = INFO.name;
+        document.title = 'تنسيق المسجد | ' + INFO.name;
         document.getElementById('timesNote').textContent = 'الحالة تنمسح تلقائياً بعد ٣٠ دقيقة من كل أذان (توقيت ' + INFO.city + ')';
         var sel = document.getElementById('mosqueSel');
         sel.textContent = '';
@@ -803,9 +826,17 @@
         var name = document.getElementById('setName').value.trim();
         var c = CITIES[Number(document.getElementById('setCity').value)];
         if (!name) { toast('اكتب اسم المسجد'); return; }
+        var newImam = document.getElementById('setImamCode').value.trim();
+        var newMuadhin = document.getElementById('setMuadhinCode').value.trim();
         request('/mosque/update', { method: 'POST', headers: { 'Content-Type': 'text/plain' },
-            body: JSON.stringify({ mosque: MID, code: CODE, name: name, city: c[0], lat: c[1], lng: c[2] }) }, 45000)
-            .then(function (res) { setInfo(res.mosque); setList(res.mosques); toast('انحفظت إعدادات المسجد ✓'); })
+            body: JSON.stringify({ mosque: MID, code: CODE, name: name, city: c[0], lat: c[1], lng: c[2], imamCode: newImam, muadhinCode: newMuadhin }) }, 45000)
+            .then(function (res) {
+                setInfo(res.mosque); setList(res.mosques);
+                if (newImam) setRole('imam', newImam);
+                document.getElementById('setImamCode').value = '';
+                document.getElementById('setMuadhinCode').value = '';
+                toast(newImam || newMuadhin ? 'انحفظت الإعدادات والرموز الجديدة ✓' : 'انحفظت إعدادات المسجد ✓');
+            })
             .catch(function (e) { toast(/403/.test(e.message) ? 'رمز الإمام غلط' : 'ما انحفظت، جرّب مرة ثانية'); });
     }
 

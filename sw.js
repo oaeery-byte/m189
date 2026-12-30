@@ -1,4 +1,4 @@
-const CACHE = 'mosque189-v7';
+const CACHE = 'mosque189-v9';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {

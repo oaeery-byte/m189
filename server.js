@@ -131,15 +131,20 @@ async function load() {
         m.hash = m.hash || { imam: '', muadhin: '' };
         m.status = m.status || { state: 'waiting', ts: 0 };
         m.abs = m.abs || {};
+        if (prune(m)) markDirty(id);
     });
     ready = true;
     console.log('loaded ' + Object.keys(mosques).length + ' mosque(s) from ' + (pool ? 'database' : 'file'));
 }
 
 // ===== منطق المزامنة (نفس القواعد القديمة) =====
+// بدون سجل: ما نحتفظ بأي يوم مضى، والحالة تنمسح إذا مر عليها يوم
 function prune(m) {
-    const cut = new Date(Date.now() + 3 * 3600e3 - 14 * 86400e3).toISOString().slice(0, 10);
-    Object.keys(m.abs).forEach(k => { if (k < cut) delete m.abs[k]; });
+    const cut = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+    let changed = false;
+    Object.keys(m.abs).forEach(k => { if (k < cut) { delete m.abs[k]; changed = true; } });
+    if (m.status.ts && m.status.ts < Date.now() - 24 * 3600e3) { m.status = { state: 'waiting', ts: 0 }; changed = true; }
+    return changed;
 }
 
 function mergeAbs(m, remote, roles) {
@@ -242,7 +247,7 @@ const server = http.createServer((req, res) => {
     if (req.method === 'GET' && url === '/state') {
         const q = new URLSearchParams(parts[1] || '');
         const m = mosqueOf(q.get('m'));
-        return m ? send(res, 200, snapshot(m)) : send(res, 404, { error: 'no mosque' });
+        return m ? send(res, 200, { now: Date.now(), mosque: info(m) }) : send(res, 404, { error: 'no mosque' });
     }
     if (req.method !== 'POST') return send(res, 404, { error: 'not found' });
 
@@ -260,7 +265,11 @@ const server = http.createServer((req, res) => {
             const canStatus = legacy ? !m.hash.imam : (ok && role === 'imam');
             const a = canStatus ? applyPending(m, j.pending) : false;
             const b = mergeAbs(m, j.abs, roles);
-            if (a || b) { prune(m); markDirty(m.id); }
+            if (prune(m) || a || b) markDirty(m.id);
+            // خاص: الحالة وأيام النيابة تظهر للإمام والمؤذن برموزهم فقط
+            const open = !m.hash.imam && !m.hash.muadhin;
+            const visible = legacy ? open : ok;
+            if (!visible) return send(res, 200, { now: Date.now(), mosque: info(m), auth: role ? false : null });
             return send(res, 200, snapshot(m, { auth: role ? ok : null, accepted: !j.pending || a || canStatus }));
         }
 
@@ -278,6 +287,10 @@ const server = http.createServer((req, res) => {
             if (!ok) return send(res, 403, { error: 'wrong code' });
             if ('name' in j) { const n = cleanName(j.name); if (!n) return send(res, 400, { error: 'bad name' }); m.name = n; }
             if ('city' in j) { const p = cleanPlace(j); if (!p) return send(res, 400, { error: 'bad city' }); Object.assign(m, p); }
+            ROLES.forEach(r => {
+                const c = j[r + 'Code'];
+                if (typeof c === 'string' && c.trim()) m.hash[r] = hashCode(c.trim().slice(0, 30));
+            });
             markDirty(m.id);
             return send(res, 200, { ok: true, mosque: info(m), mosques: list() });
         }
@@ -312,6 +325,7 @@ const server = http.createServer((req, res) => {
     });
 });
 
+setInterval(() => { if (ready) Object.keys(mosques).forEach(id => { if (prune(mosques[id])) markDirty(id); }); }, 3600e3);
 function start() {
     load().catch(e => {
         console.error('load failed, retrying in 5s:', e.message);
