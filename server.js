@@ -4,6 +4,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const webpush = require('web-push');
 
 const PORT = process.env.PORT || 8765;
 const FILE = path.join(__dirname, 'state.json');
@@ -30,7 +31,7 @@ let ready = false;
 
 function newMosque(id, name, city, lat, lng) {
     return { id: id, name: name, city: city, lat: lat, lng: lng, hash: { imam: '', muadhin: '' },
-             status: { state: 'waiting', ts: 0 }, abs: {} };
+             status: { state: 'waiting', ts: 0 }, abs: {}, subs: [] };
 }
 function defaultMosque() {
     return newMosque(DEFAULT_ID, 'مسجد مضيف بن سعيدان (189)', 'المجمعة', 25.9039, 45.3453);
@@ -60,6 +61,10 @@ function adminOk(code) {
     return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+// ===== إعدادات عامة (مفاتيح التنبيهات) =====
+let config = {};
+let configDirty = false;
+
 // ===== الحفظ =====
 let pool = null;
 if (DB_URL) {
@@ -78,6 +83,13 @@ async function flush() {
     if (saving) { saveTimer = setTimeout(flush, 500); return; }
     saving = true;
     try {
+        if (pool && configDirty) {
+            configDirty = false;
+            try {
+                await pool.query('INSERT INTO config (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value',
+                    ['main', JSON.stringify(config)]);
+            } catch (e) { configDirty = true; console.error('config save failed', e.message); }
+        }
         if (pool) {
             const ids = Array.from(dirty); dirty.clear();
             for (const id of ids) {
@@ -89,10 +101,11 @@ async function flush() {
                         [id, JSON.stringify(mosques[id])]);
                 } catch (e) { dirty.add(id); console.error('save failed', e.message); }
             }
-            if (dirty.size && !saveTimer) saveTimer = setTimeout(flush, 5000);
+            if ((dirty.size || configDirty) && !saveTimer) saveTimer = setTimeout(flush, 5000);
         } else {
             dirty.clear();
-            try { fs.writeFileSync(FILE, JSON.stringify({ mosques: mosques })); } catch (e) {}
+            configDirty = false;
+            try { fs.writeFileSync(FILE, JSON.stringify({ mosques: mosques, config: config })); } catch (e) {}
         }
     } finally { saving = false; }
 }
@@ -114,6 +127,9 @@ function readFileState() {
 async function load() {
     if (pool) {
         await pool.query('CREATE TABLE IF NOT EXISTS mosques (id TEXT PRIMARY KEY, data JSONB NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now())');
+        await pool.query('CREATE TABLE IF NOT EXISTS config (key TEXT PRIMARY KEY, value JSONB NOT NULL)');
+        const c = await pool.query("SELECT value FROM config WHERE key = 'main'");
+        config = (c.rows[0] && c.rows[0].value) || {};
         const r = await pool.query('SELECT id, data FROM mosques');
         mosques = {};
         r.rows.forEach(row => { mosques[row.id] = row.data; });
@@ -124,6 +140,7 @@ async function load() {
         }
     } else {
         mosques = readFileState() || {};
+        try { config = JSON.parse(fs.readFileSync(FILE, 'utf8')).config || {}; } catch (e) { config = {}; }
         if (!mosques[DEFAULT_ID]) mosques[DEFAULT_ID] = defaultMosque();
     }
     Object.keys(mosques).forEach(id => {
@@ -131,8 +148,12 @@ async function load() {
         m.hash = m.hash || { imam: '', muadhin: '' };
         m.status = m.status || { state: 'waiting', ts: 0 };
         m.abs = m.abs || {};
+        m.subs = Array.isArray(m.subs) ? m.subs : [];
         if (prune(m)) markDirty(id);
     });
+    // مفاتيح التنبيهات: تنصنع مرة وحدة وتنحفظ في قاعدة البيانات
+    if (!config.vapid) { config.vapid = webpush.generateVAPIDKeys(); configDirty = true; markDirty(DEFAULT_ID); }
+    webpush.setVapidDetails('https://m189.onrender.com', config.vapid.publicKey, config.vapid.privateKey);
     ready = true;
     console.log('loaded ' + Object.keys(mosques).length + ' mosque(s) from ' + (pool ? 'database' : 'file'));
 }
@@ -204,6 +225,94 @@ function newId() {
     return 'm' + n;
 }
 
+// ===== التنبيهات (Web Push) =====
+const MAX_SUBS = 60;
+function cleanSub(sub) {
+    if (!sub || typeof sub.endpoint !== 'string' || !/^https:\/\//.test(sub.endpoint) || sub.endpoint.length > 1000) return null;
+    const k = sub.keys || {};
+    if (typeof k.p256dh !== 'string' || typeof k.auth !== 'string' || k.p256dh.length > 200 || k.auth.length > 100) return null;
+    return { endpoint: sub.endpoint, keys: { p256dh: k.p256dh, auth: k.auth } };
+}
+function pushTo(m, payload, skipEndpoint, filter) {
+    const body = JSON.stringify(payload);
+    (m.subs || []).forEach(s => {
+        if (s.endpoint === skipEndpoint || (filter && !filter(s))) return;
+        webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, body, { TTL: 1800, urgency: 'high' })
+            .catch(e => {
+                if (e.statusCode === 404 || e.statusCode === 410) {
+                    m.subs = m.subs.filter(x => x.endpoint !== s.endpoint);
+                    markDirty(m.id);
+                } else console.error('push failed', e.statusCode || e.message);
+            });
+    });
+}
+const ROLE_AR = { imam: 'الإمام', muadhin: 'المؤذن' };
+function dayLabel(dk) {
+    const today = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+    const tomorrow = new Date(Date.now() + 27 * 3600e3).toISOString().slice(0, 10);
+    if (dk === today) return 'اليوم';
+    if (dk === tomorrow) return 'بكرة';
+    const p = dk.split('-');
+    return 'يوم ' + Number(p[2]) + '/' + Number(p[1]);
+}
+
+// مواقيت الصلاة (أم القرى) بنفس حساب الصفحة، عشان تذكير ما قبل الأذان
+const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI, fixN = (a, b) => a - b * Math.floor(a / b);
+function julian(y, mo, d) {
+    if (mo <= 2) { y -= 1; mo += 12; }
+    const A = Math.floor(y / 100), B = 2 - A + Math.floor(A / 4);
+    return Math.floor(365.25 * (y + 4716)) + Math.floor(30.6001 * (mo + 1)) + d + B - 1524.5;
+}
+function sunPos(jd) {
+    const D = jd - 2451545.0;
+    const g = fixN(357.529 + 0.98560028 * D, 360), q = fixN(280.459 + 0.98564736 * D, 360);
+    const L = fixN(q + 1.915 * Math.sin(rad(g)) + 0.020 * Math.sin(rad(2 * g)), 360);
+    const e = 23.439 - 0.00000036 * D;
+    const RA = fixN(deg(Math.atan2(Math.cos(rad(e)) * Math.sin(rad(L)), Math.cos(rad(L)))) / 15, 24);
+    return { decl: deg(Math.asin(Math.sin(rad(e)) * Math.sin(rad(L)))), eqt: fixN(q / 15 - RA + 12, 24) - 12 };
+}
+function isRamadan(y, mo, d) {
+    try {
+        const parts = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', { month: 'numeric', timeZone: 'Asia/Riyadh' })
+            .formatToParts(new Date(Date.UTC(y, mo - 1, d, 9)));
+        for (const p of parts) if (p.type === 'month') return Number(p.value) === 9;
+    } catch (e) {}
+    return false;
+}
+function prayerTimes(LAT, LNG, y, mo, d) {
+    const TZ = 3, jd = julian(y, mo, d) - LNG / 360, sp = sunPos(jd + 0.5);
+    const noon = 12 + TZ - LNG / 15 - sp.eqt;
+    const angT = a => (1 / 15) * deg(Math.acos((-Math.sin(rad(a)) - Math.sin(rad(sp.decl)) * Math.sin(rad(LAT))) /
+        (Math.cos(rad(sp.decl)) * Math.cos(rad(LAT)))));
+    const asrAngle = -deg(Math.atan(1 / (1 + Math.tan(rad(Math.abs(LAT - sp.decl))))));
+    const maghrib = noon + angT(0.833);
+    const h = { 'الفجر': noon - angT(18.5), 'الظهر': noon, 'العصر': noon + angT(asrAngle), 'المغرب': maghrib,
+                'العشاء': maghrib + (isRamadan(y, mo, d) ? 120 : 90) / 60 };
+    const out = {};
+    Object.keys(h).forEach(k => { out[k] = Math.ceil((Date.UTC(y, mo - 1, d) + (h[k] - TZ) * 3600000) / 60000) * 60000; });
+    return out;
+}
+const sentPre = {};
+function checkPreAdhan() {
+    if (!ready) return;
+    const now = Date.now(), sa = new Date(now + 3 * 3600e3);
+    Object.keys(mosques).forEach(id => {
+        const m = mosques[id];
+        if (!(m.subs || []).some(s => s.pre)) return;
+        const t = prayerTimes(m.lat, m.lng, sa.getUTCFullYear(), sa.getUTCMonth() + 1, sa.getUTCDate());
+        Object.keys(t).forEach(name => {
+            const left = t[name] - now, key = id + ':' + t[name];
+            if (left > 0 && left <= 10 * 60000 && !sentPre[key]) {
+                sentPre[key] = true;
+                const hhmm = new Date(t[name]).toLocaleTimeString('ar-SA', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Riyadh' });
+                pushTo(m, { title: '⏰ قرّب أذان ' + name, body: 'الأذان الساعة ' + hhmm, tag: 'pre-adhan' }, null, s => s.pre);
+            }
+        });
+    });
+    Object.keys(sentPre).forEach(k => { if (Number(k.split(':')[1]) < now - 3600e3) delete sentPre[k]; });
+}
+setInterval(checkPreAdhan, 30000);
+
 // ===== الطلبات =====
 function send(res, code, obj, type) {
     res.writeHead(code, {
@@ -243,6 +352,7 @@ const server = http.createServer((req, res) => {
     if ((req.method === 'GET' || req.method === 'HEAD') && STATIC[url]) return serveStatic(res, STATIC[url]);
     if (!ready) return send(res, 503, { error: 'starting' });
 
+    if (req.method === 'GET' && url === '/push/key') return send(res, 200, { key: config.vapid.publicKey });
     if (req.method === 'GET' && url === '/mosques') return send(res, 200, { mosques: list() });
     if (req.method === 'GET' && url === '/state') {
         const q = new URLSearchParams(parts[1] || '');
@@ -263,14 +373,56 @@ const server = http.createServer((req, res) => {
             const legacy = !('role' in j);
             const roles = legacy ? ROLES.filter(r => !m.hash[r]) : (ok ? [role] : []);
             const canStatus = legacy ? !m.hash.imam : (ok && role === 'imam');
+            const before = JSON.stringify(m.abs);
             const a = canStatus ? applyPending(m, j.pending) : false;
             const b = mergeAbs(m, j.abs, roles);
+            const ep = typeof j.ep === 'string' ? j.ep : null;
+            if (a && (m.status.state === 'coming' || m.status.state === 'absent')) {
+                pushTo(m, m.status.state === 'coming'
+                    ? { title: '🟢 الإمام بالطريق', body: 'الإمام في الطريق، انتظروه', tag: 'imam-status' }
+                    : { title: '🔁 الإمام يحتاج نائب', body: 'ينوب المؤذن عن الإمام، أقِم الصلاة', tag: 'imam-status' }, ep);
+            }
+            if (b) {
+                const old = JSON.parse(before);
+                Object.keys(m.abs).forEach(dk => ROLES.forEach(r => {
+                    const n = m.abs[dk][r], o = (old[dk] || {})[r];
+                    if (n && n.on && !(o && o.on)) pushTo(m, { title: '📅 ' + ROLE_AR[r] + ' يحتاج نائب ' + dayLabel(dk), body: m.name, tag: 'deputy-' + dk + '-' + r }, ep);
+                }));
+            }
             if (prune(m) || a || b) markDirty(m.id);
             // خاص: الحالة وأيام النيابة تظهر للإمام والمؤذن برموزهم فقط
             const open = !m.hash.imam && !m.hash.muadhin;
             const visible = legacy ? open : ok;
             if (!visible) return send(res, 200, { now: Date.now(), mosque: info(m), auth: role ? false : null });
             return send(res, 200, snapshot(m, { auth: role ? ok : null, accepted: !j.pending || a || canStatus }));
+        }
+
+        // تسجيل الجوال لاستقبال التنبيهات (للإمام والمؤذن برموزهم فقط)
+        if (url === '/push/subscribe') {
+            const m = mosqueOf(j.mosque);
+            if (!m) return send(res, 404, { error: 'no mosque' });
+            if (!allowed(m, j.role, j.code)) return send(res, 403, { error: 'wrong code' });
+            const sub = cleanSub(j.sub);
+            if (!sub) return send(res, 400, { error: 'bad subscription' });
+            Object.keys(mosques).forEach(id => {
+                const x = mosques[id], n = x.subs.length;
+                x.subs = x.subs.filter(s => s.endpoint !== sub.endpoint);
+                if (x.subs.length !== n) markDirty(id);
+            });
+            sub.role = j.role; sub.pre = !!j.pre; sub.at = Date.now();
+            m.subs.push(sub);
+            if (m.subs.length > MAX_SUBS) m.subs = m.subs.slice(-MAX_SUBS);
+            markDirty(m.id);
+            return send(res, 200, { ok: true });
+        }
+        if (url === '/push/unsubscribe') {
+            const ep = typeof j.endpoint === 'string' ? j.endpoint : '';
+            Object.keys(mosques).forEach(id => {
+                const x = mosques[id], n = x.subs.length;
+                x.subs = x.subs.filter(s => s.endpoint !== ep);
+                if (x.subs.length !== n) markDirty(id);
+            });
+            return send(res, 200, { ok: true });
         }
 
         if (url === '/auth') {
@@ -289,7 +441,10 @@ const server = http.createServer((req, res) => {
             if ('city' in j) { const p = cleanPlace(j); if (!p) return send(res, 400, { error: 'bad city' }); Object.assign(m, p); }
             ROLES.forEach(r => {
                 const c = j[r + 'Code'];
-                if (typeof c === 'string' && c.trim()) m.hash[r] = hashCode(c.trim().slice(0, 30));
+                if (typeof c === 'string' && c.trim()) {
+                    m.hash[r] = hashCode(c.trim().slice(0, 30));
+                    m.subs = m.subs.filter(s => s.role !== r || (r === 'imam' && s.endpoint === j.ep));
+                }
             });
             markDirty(m.id);
             return send(res, 200, { ok: true, mosque: info(m), mosques: list() });

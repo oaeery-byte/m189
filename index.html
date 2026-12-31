@@ -304,6 +304,7 @@
         // نمسح بيانات المسجد من الجوال عشان ما يشوفها أحد بعدك
         S = { state: 'waiting', ts: 0 }; ABS = {}; pendingStatus = null;
         save();
+        dropPush();
         setRole('viewer', '');
     }
     function setRole(r, code) {
@@ -311,6 +312,7 @@
         try { localStorage.setItem(mk('mq_role'), r); localStorage.setItem(mk('mq_code'), CODE); } catch (e) {}
         lastCalSig = '';
         renderAll();
+        if (r !== 'viewer') ensurePush();
     }
     var pickedRole = null;
     function toggleRole() {
@@ -512,6 +514,7 @@
             try { localStorage.setItem('pre_adhan', '0'); } catch (e) {}
             toast('وقّفت تذكير ما قبل الأذان');
             renderPreBtn();
+            ensurePush();
             return Promise.resolve();
         }
         var start = notifyReady() ? Promise.resolve() : enableNotify();
@@ -521,10 +524,11 @@
                 toast('بذكّرك قبل كل أذان بـ ١٠ دقائق');
             }
             renderPreBtn();
+            ensurePush();
         });
     }
     function checkPreAdhan(n) {
-        if (!preOn()) return;
+        if (!preOn() || pushOk) return;   // مع تنبيهات الخادم، التذكير يوصل منه
         var left = n.ts - nowS();
         if (left > 0 && left <= PRE_MIN * 60000 && lsGet('pre_adhan_last', 0) !== n.ts) {
             lsSet('pre_adhan_last', n.ts);
@@ -533,9 +537,50 @@
         }
     }
 
+    // ===== تنبيهات الخادم (توصل حتى لو التطبيق مسكّر) =====
+    var PUSH_EP = lsGet('push_ep', null), pushOk = false;
+    function b64ToBytes(b64) {
+        var pad = '='.repeat((4 - b64.length % 4) % 4), raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+        var out = new Uint8Array(raw.length);
+        for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+        return out;
+    }
+    function ensurePush() {
+        if (ROLE === 'viewer' || !notifyReady() || !('serviceWorker' in navigator) || !('PushManager' in window)) return Promise.resolve(false);
+        var reg;
+        return navigator.serviceWorker.ready.then(function (r) {
+            reg = r;
+            return request('/push/key', {}, 45000);
+        }).then(function (res) {
+            var key = b64ToBytes(res.key);
+            function sub() { return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }); }
+            return reg.pushManager.getSubscription().then(function (old) {
+                if (!old) return sub();
+                // إذا تغيّر مفتاح الخادم نعيد الاشتراك
+                var ok = true;
+                try {
+                    var k = old.options && old.options.applicationServerKey && new Uint8Array(old.options.applicationServerKey);
+                    if (k && (k.length !== key.length || k.some(function (v, i) { return v !== key[i]; }))) ok = false;
+                } catch (e) {}
+                return ok ? old : old.unsubscribe().then(sub);
+            });
+        }).then(function (subscription) {
+            var j = subscription.toJSON();
+            return request('/push/subscribe', { method: 'POST', headers: { 'Content-Type': 'text/plain' },
+                body: JSON.stringify({ mosque: MID, role: ROLE, code: CODE, sub: j, pre: preOn() }) }, 45000)
+                .then(function () { PUSH_EP = j.endpoint; lsSet('push_ep', PUSH_EP); pushOk = true; renderNotifyBtn(); return true; });
+        }).catch(function () { pushOk = false; renderNotifyBtn(); return false; });
+    }
+    function dropPush() {
+        pushOk = false;
+        if (!PUSH_EP) return;
+        request('/push/unsubscribe', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ endpoint: PUSH_EP }) }, 45000).catch(function () {});
+    }
+
     // ===== التنبيهات =====
     function notifyOn() { try { return localStorage.getItem('notify') === '1'; } catch (e) { return false; } }
-    function showNotify(title, body, tag) {
+    function showNotify(title, body, tag, force) {
+        if (pushOk && !force) return;   // الخادم يرسلها بنفسه
         if (!notifyOn() || !('Notification' in window) || Notification.permission !== 'granted') return;
         var opts = { body: body, icon: 'icon-192.png', badge: 'icon-192.png', tag: tag || 'imam-status', renotify: true, vibrate: [200, 100, 200], lang: 'ar', dir: 'rtl' };
         function direct() { try { new Notification(title, opts); } catch (e) {} }
@@ -553,7 +598,8 @@
             if (perm === 'granted') {
                 try { localStorage.setItem('notify', '1'); } catch (e) {}
                 toast('تم تفعيل التنبيهات');
-                showNotify(INFO.name, 'بتوصلك تنبيهات حالة الإمام');
+                showNotify(INFO.name, 'بتوصلك تنبيهات حالة الإمام', 'welcome', true);
+                ensurePush();
             } else {
                 toast('ما انسمح بالتنبيهات، فعّلها من إعدادات الموقع');
             }
@@ -563,7 +609,7 @@
     function renderNotifyBtn() {
         var b = document.getElementById('notifyBtn');
         var ok = ('Notification' in window) && Notification.permission === 'granted' && notifyOn();
-        b.textContent = ok ? '🔔 التنبيهات مفعّلة' : '🔔 تفعيل التنبيهات';
+        b.textContent = ok ? (pushOk ? '🔔 التنبيهات مفعّلة، وتوصل والتطبيق مسكّر' : '🔔 التنبيهات مفعّلة') : '🔔 تفعيل التنبيهات';
         b.disabled = ok;
     }
 
@@ -655,7 +701,7 @@
         else if (!lastOk || failCount > 0) { setSyncText('⏳ جاري الاتصال بالخادم (ممكن ياخذ دقيقة)...'); }
         var sent = pendingStatus;
         var t0 = Date.now();
-        var body = { mosque: MID, role: ROLE === 'viewer' ? null : ROLE, code: CODE,
+        var body = { mosque: MID, role: ROLE === 'viewer' ? null : ROLE, code: CODE, ep: PUSH_EP,
                      abs: ROLE === 'viewer' ? {} : ABS, pending: sent && ROLE === 'imam' ? { state: sent.state, age: t0 - sent.at } : null };
         return request('/sync', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) }, manual ? 50000 : 45000)
             .then(function (res) {
@@ -894,6 +940,7 @@
     loadList();
     renderNotifyBtn();
     renderPreBtn();
+    ensurePush();
     renderAll();
     renderCountdown();
     setInterval(renderCountdown, 1000);

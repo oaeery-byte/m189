@@ -1,4 +1,4 @@
-const CACHE = 'mosque189-v9';
+const CACHE = 'mosque189-v10';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -59,4 +59,14 @@ self.addEventListener('notificationclick', e => {
             return self.clients.openWindow('./');
         })
     );
+});
+
+// تنبيه من الخادم: يوصل حتى لو التطبيق مسكّر
+self.addEventListener('push', e => {
+    let d = {};
+    try { d = e.data ? e.data.json() : {}; } catch (er) { d = { title: e.data ? e.data.text() : 'تنسيق المسجد' }; }
+    e.waitUntil(self.registration.showNotification(d.title || 'تنسيق المسجد', {
+        body: d.body || '', icon: 'icon-192.png', badge: 'icon-192.png', tag: d.tag || 'imam-status',
+        renotify: true, vibrate: [200, 100, 200], lang: 'ar', dir: 'rtl'
+    }));
 });

@@ -1,13 +1,14 @@
 {
   "name": "mosque-server",
-  "version": "3.2.0",
+  "version": "3.3.0",
   "description": "Sync server for mosque imam and muezzin app (multiple mosques)",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
   },
   "dependencies": {
-    "pg": "^8.13.1"
+    "pg": "^8.13.1",
+    "web-push": "^3.6.7"
   },
   "engines": {
     "node": ">=18"
